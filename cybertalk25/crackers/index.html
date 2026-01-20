@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Happy Diwali 🎆</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: white;
+      height: 100%;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      position: absolute;
+      top: 0;
+      left: 0;
+    }
+  </style>
+</head>
+<body>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.0/jquery.min.js"></script>
+<script>
+  $(function () {
+    var Fireworks = function () {
+      var self = this;
+      var rand = (rMi, rMa) => ~~((Math.random() * (rMa - rMi + 1)) + rMi);
+      var hitTest = (x1,y1,w1,h1,x2,y2,w2,h2)=>!(x1+w1<x2||x2+w2<x1||y1+h1<y2||y2+h2<y1);
+      window.requestAnimFrame = window.requestAnimationFrame || function(cb){setTimeout(cb,1000/60)};
+
+      self.init = function () {
+        self.canvas = document.createElement('canvas');
+        self.canvas.width = self.cw = window.innerWidth;
+        self.canvas.height = self.ch = window.innerHeight;
+        document.body.appendChild(self.canvas);
+        self.ctx = self.canvas.getContext('2d');
+        self.particles = [];
+        self.fireworks = [];
+        self.partCount = 100;
+        self.partSpeed = 5;
+        self.partSpeedVariance = 10;
+        self.partWind = 50;
+        self.partFriction = 5;
+        self.partGravity = 1;
+        self.hueMin = 0;
+        self.hueMax = 360;
+        self.fworkSpeed = 4;
+        self.fworkAccel = 10;
+        self.hueVariance = 30;
+        self.flickerDensity = 25;
+        self.clearAlpha = 25;
+        self.bindEvents();
+        self.canvasLoop();
+
+        // automatic launch
+        setInterval(()=>{
+          self.currentHue = rand(self.hueMin, self.hueMax);
+          var x = rand(100, self.cw-100);
+          var y = rand(50, self.ch/2);
+          self.createFireworks(self.cw/2, self.ch, x, y);
+        }, 800);
+      };
+
+      self.createParticles = function (x,y,hue) {
+        // Play explosion sound
+        var explosionSound = new Audio('https://cdn.pixabay.com/download/audio/2022/11/14/audio_9c9e4a2d6f.mp3');
+        explosionSound.volume = 0.5;
+        explosionSound.play();
+
+        var i = self.partCount;
+        while(i--){
+          var p = {
+            x,y,
+            coordLast:[{x,y},{x,y},{x,y}],
+            angle: rand(0,360),
+            speed: rand(self.partSpeed-self.partSpeedVariance, self.partSpeed+self.partSpeedVariance),
+            friction: 1 - self.partFriction/100,
+            gravity: self.partGravity/2,
+            hue: rand(hue-self.hueVariance,hue+self.hueVariance),
+            brightness: rand(50,80),
+            alpha: rand(40,100)/100,
+            decay: rand(10,50)/1000,
+            wind:(rand(0,self.partWind)-(self.partWind/2))/25,
+            lineWidth:1
+          };
+          self.particles.push(p);
+        }
+      };
+
+      self.updateParticles = function(){
+        var i=self.particles.length;
+        while(i--){
+          var p=self.particles[i];
+          var radians=p.angle*Math.PI/180;
+          var vx=Math.cos(radians)*p.speed;
+          var vy=Math.sin(radians)*p.speed;
+          p.speed*=p.friction;
+          p.coordLast[2]=p.coordLast[1];
+          p.coordLast[1]=p.coordLast[0];
+          p.coordLast[0]={x:p.x,y:p.y};
+          p.x+=vx; p.y+=vy; p.y+=p.gravity; p.angle+=p.wind; p.alpha-=p.decay;
+          if(!hitTest(0,0,self.cw,self.ch,p.x-1,p.y-1,2,2)||p.alpha<.05) self.particles.splice(i,1);
+        }
+      };
+
+      self.drawParticles = function(){
+        var i=self.particles.length;
+        while(i--){
+          var p=self.particles[i];
+          var coordRand=(rand(1,3)-1);
+          self.ctx.beginPath();
+          self.ctx.moveTo(p.coordLast[coordRand].x,p.coordLast[coordRand].y);
+          self.ctx.lineTo(p.x,p.y);
+          self.ctx.strokeStyle='hsla('+p.hue+',100%,'+p.brightness+'%,'+p.alpha+')';
+          self.ctx.stroke();
+        }
+      };
+
+      self.createFireworks = function(sx,sy,tx,ty){
+        self.fireworks.push({
+          x:sx,y:sy,startX:sx,startY:sy,
+          coordLast:[{x:sx,y:sy},{x:sx,y:sy},{x:sx,y:sy}],
+          targetX:tx,targetY:ty,
+          speed:self.fworkSpeed,
+          angle:Math.atan2(ty-sy,tx-sx),
+          acceleration:self.fworkAccel/100,
+          hue:self.currentHue,
+          brightness:rand(50,80),
+          alpha:1,
+          lineWidth:1
+        });
+      };
+
+      self.updateFireworks=function(){
+        var i=self.fireworks.length;
+        while(i--){
+          var f=self.fireworks[i];
+          var vx=Math.cos(f.angle)*f.speed;
+          var vy=Math.sin(f.angle)*f.speed;
+          f.speed*=1+f.acceleration;
+          f.coordLast[2]=f.coordLast[1];
+          f.coordLast[1]=f.coordLast[0];
+          f.coordLast[0]={x:f.x,y:f.y};
+          if(Math.abs(f.x-f.targetX)<Math.abs(vx)&&Math.abs(f.y-f.targetY)<Math.abs(vy)){
+            self.createParticles(f.targetX,f.targetY,f.hue);
+            self.fireworks.splice(i,1);
+          } else {
+            f.x+=vx; f.y+=vy;
+          }
+        }
+      };
+
+      self.drawFireworks=function(){
+        var i=self.fireworks.length;
+        self.ctx.globalCompositeOperation='lighter';
+        while(i--){
+          var f=self.fireworks[i];
+          var coordRand=(rand(1,3)-1);
+          self.ctx.beginPath();
+          self.ctx.moveTo(f.coordLast[coordRand].x,f.coordLast[coordRand].y);
+          self.ctx.lineTo(f.x,f.y);
+          self.ctx.strokeStyle='hsla('+f.hue+',100%,'+f.brightness+'%,'+f.alpha+')';
+          self.ctx.stroke();
+        }
+      };
+
+      self.bindEvents=function(){
+        window.addEventListener('resize',()=>{
+          self.canvas.width=self.cw=window.innerWidth;
+          self.canvas.height=self.ch=window.innerHeight;
+        });
+      };
+
+      self.canvasLoop=function(){
+        requestAnimFrame(self.canvasLoop,self.canvas);
+        self.ctx.globalCompositeOperation='destination-out';
+        self.ctx.fillStyle='rgba(255,255,255,'+self.clearAlpha/100+')';
+        self.ctx.fillRect(0,0,self.cw,self.ch);
+        self.updateFireworks();
+        self.updateParticles();
+        self.drawFireworks();
+        self.drawParticles();
+      };
+
+      self.init();
+    }
+
+    new Fireworks();
+  });
+</script>
+</body>
+</html>
